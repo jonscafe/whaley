@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Optional
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -315,13 +315,14 @@ async def root():
 async def instance_page(challenge_id: str):
     """Serve the standalone public per-challenge instance page.
 
-    Validates the challenge exists (404 otherwise); the page itself handles
-    auth (login prompt on 401) and rendering client-side via /challenges/{id}.
+    Always serves the shell; the page renders client-side via /challenges/{id}
+    (login prompt on 401, styled "not found" on 404). Inactive or missing
+    challenges return the same shell with a 404 status, so the client shows a
+    styled not-found page instead of raw JSON and no challenge detail leaks.
     """
     challenge = docker_manager.get_challenge(challenge_id)
-    if not challenge:
-        raise HTTPException(status_code=404, detail="Challenge not found")
-    return FileResponse(str(STATIC_DIR / "instance.html"))
+    active = bool(challenge) and docker_manager.is_challenge_active(challenge_id)
+    return FileResponse(str(STATIC_DIR / "instance.html"), status_code=200 if active else 404)
 
 
 @app.get("/api")

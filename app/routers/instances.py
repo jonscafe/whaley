@@ -32,7 +32,9 @@ async def get_challenge(
 ):
     """Get details about a specific challenge."""
     challenge = docker_manager.get_challenge(challenge_id)
-    if not challenge:
+    # Treat inactive challenges as not-found so their details don't leak to
+    # players (mirrors the active-challenge filter used by the list + spawn).
+    if not challenge or not docker_manager.is_challenge_active(challenge_id):
         raise HTTPException(status_code=404, detail="Challenge not found")
 
     return challenge.to_info()
