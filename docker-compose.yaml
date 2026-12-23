@@ -17,6 +17,8 @@ services:
   instancer:
     build: .
     container_name: ctf-instancer
+    # Let in-flight spawns finish before Docker kills the process (default is 10s)
+    stop_grace_period: 2m
     depends_on:
       redis:
         condition: service_healthy
