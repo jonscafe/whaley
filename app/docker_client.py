@@ -2,6 +2,7 @@
 import os
 import asyncio
 import ipaddress
+import threading
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Any
 from datetime import datetime
@@ -55,6 +56,8 @@ class DockerClient:
         
         self._client: Optional[docker.DockerClient] = None
         self._low_level_client: Optional[docker.APIClient] = None
+        self._subnet_lock = threading.Lock()
+        self._next_subnet = 0
     
     def connect(self) -> None:
         """Connect to Docker daemon."""
@@ -130,17 +133,22 @@ class DockerClient:
             return []
 
         pool, prefix = self._configured_subnet_pool()
-        used = self._used_pool_subnets(pool)
         chosen: List[ipaddress.IPv4Network] = []
 
-        for candidate in pool.subnets(new_prefix=prefix):
-            if any(candidate.overlaps(existing) for existing in used):
-                continue
-            if any(candidate.overlaps(existing) for existing in chosen):
-                continue
-            chosen.append(candidate)
-            if len(chosen) == count:
-                return chosen
+        with self._subnet_lock:
+            used = self._used_pool_subnets(pool)
+            subnets = list(pool.subnets(new_prefix=prefix))
+            # Continue after the last subnet handed out. Docker only sees it as
+            # used once the network exists, which can be a whole image build
+            # later, so restarting from the first free one gives it out twice.
+            start = self._next_subnet % len(subnets)
+            for position, candidate in enumerate(subnets[start:] + subnets[:start], start + 1):
+                if any(candidate.overlaps(existing) for existing in used):
+                    continue
+                chosen.append(candidate)
+                if len(chosen) == count:
+                    self._next_subnet = position
+                    return chosen
 
         raise DockerError(
             "No free Docker network subnets remain in "
