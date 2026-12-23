@@ -19,6 +19,10 @@ services:
     container_name: ctf-instancer
     # Let in-flight spawns finish before Docker kills the process (default is 10s)
     stop_grace_period: 2m
+    # uvicorn never closes clients that connect without sending a request, and
+    # the usual default of 1024 fills up within hours of a public event
+    ulimits:
+      nofile: 65536
     depends_on:
       redis:
         condition: service_healthy
