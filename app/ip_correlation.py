@@ -27,6 +27,7 @@ Detection flow:
   4. Any visitor IP not in that known set gets logged as suspicious; visitor
      IPs that do match get logged as a normal "owner visit".
 """
+import asyncio
 import ipaddress
 from typing import Dict, List, Optional, Set
 
@@ -143,7 +144,8 @@ async def correlate_instance_visitors(
     """
     pcap_manager = get_pcap_manager()
     try:
-        flows = pcap_manager.get_flows(instance_id)
+        # Parsing takes ~10s per 65k packets and would freeze every request
+        flows = await asyncio.to_thread(pcap_manager.get_flows, instance_id)
     except Exception:
         return 0
 
