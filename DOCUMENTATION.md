@@ -557,7 +557,7 @@ curl -H "Authorization: Bearer YOUR_CTFD_TOKEN" \
 2. Enter your CTFd access token when prompted
 3. Token is saved in browser `sessionStorage` and clears when the tab/session closes
 
-To get a CTFd token, users go to CTFd → Settings → Access Tokens.
+To get a CTFd token, users go to CTFd → Settings → Access Tokens. The login form links there using `CTFD_URL`; the link is hidden when `CTFD_URL` is empty.
 
 ### Admin RBAC in CTFd Mode
 

@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from .config import settings
-from .auth import init_auth, init_team_mode, is_team_mode
+from .auth import ctfd_auth, init_auth, init_team_mode, is_team_mode
 from .logger import init_event_logger, get_event_logger, EventType
 from .flag_manager import get_flag_manager
 from .ip_correlation import correlate_instance_visitors
@@ -331,7 +331,8 @@ async def api_root():
     return {
         "status": "ok",
         "service": "CTF Docker Instancer",
-        "auth_mode": settings.AUTH_MODE
+        "auth_mode": settings.AUTH_MODE,
+        "ctfd_url": ctfd_auth.ctfd_url
     }
 
 

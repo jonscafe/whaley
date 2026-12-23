@@ -81,9 +81,10 @@ async function checkAuthMode() {
         const data = await fetch(`${API_BASE}/api`).then(r => r.json());
         authMode = data.auth_mode || 'none';
         
-        // Update auth section link based on CTFd URL
-        if (authMode === 'ctfd') {
-            // The link is already set in HTML, but we could update it dynamically if needed
+        if (data.ctfd_url) {
+            const hint = document.getElementById('auth-hint');
+            hint.querySelector('a').href = `${data.ctfd_url}/settings#tokens`;
+            hint.classList.remove('hidden');
         }
     } catch (error) {
         console.error('Failed to check auth mode:', error);

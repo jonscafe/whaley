@@ -47,8 +47,8 @@
                         Login
                     </button>
                 </div>
-                <p class="auth-hint">
-                    <a href="https://ctf.korpstar-poltekssn.org/settings#tokens" target="_blank" rel="noopener">Get your
+                <p class="auth-hint hidden" id="auth-hint">
+                    <a target="_blank" rel="noopener">Get your
                         access token here →</a>
                 </p>
             </div>
@@ -161,6 +161,12 @@
             try {
                 const data = await fetch(`${API_BASE}/api`).then(r => r.json());
                 authMode = data.auth_mode || 'none';
+
+                if (data.ctfd_url) {
+                    const hint = document.getElementById('auth-hint');
+                    hint.querySelector('a').href = `${data.ctfd_url}/settings#tokens`;
+                    hint.classList.remove('hidden');
+                }
             } catch (error) {
                 console.error('Failed to check auth mode:', error);
             }
