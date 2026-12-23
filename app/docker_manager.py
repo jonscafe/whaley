@@ -1006,6 +1006,8 @@ class DockerManager:
                 self._set_service_label(service_config, "whaley.instance_id", instance.instance_id)
                 self._set_service_label(service_config, "whaley.challenge_id", instance.challenge_id)
                 self._set_service_label(service_config, "whaley.owner_id", instance.owner_id or instance.user_id)
+                self._set_service_label(service_config, "whaley.user_id", instance.user_id)
+                self._set_service_label(service_config, "whaley.team_id", instance.team_id or "")
 
             with open(compose_file, 'w') as f:
                 yaml.dump(compose_data, f, default_flow_style=False)
@@ -1481,8 +1483,67 @@ class DockerManager:
             print(f"Cleaning up expired instance: {instance.instance_id}")
             await self.stop_instance(instance.instance_id, terminate_reason="expired")
 
+    async def _adopt_running_instance(
+        self,
+        instance_id: str,
+        containers: List[Dict],
+        network_name: Optional[str],
+    ) -> bool:
+        """Track an instance that is still running from a previous process."""
+        services = [
+            c for c in containers
+            if (c.get("labels") or {}).get("whaley.pcap_sidecar") != "true"
+        ]
+        labels = (services[0].get("labels") or {}) if services else {}
+        challenge_id = labels.get("whaley.challenge_id")
+        owner_id = labels.get("whaley.owner_id")
+        if not challenge_id or not owner_id:
+            return False
+
+        published = {
+            int(internal.split("/")[0]): int(bindings[0]["HostPort"])
+            for c in services
+            for internal, bindings in (c.get("ports") or {}).items()
+            if bindings
+        }
+        challenge = self.get_challenge(challenge_id)
+        # Keep the challenge's port order: the first port is the primary URL.
+        ordered = [p for p in (challenge.ports if challenge else []) if p in published]
+        ports = {p: published[p] for p in ordered} or published
+
+        public_host = settings.get_public_host()
+        public_urls = {internal: f"{public_host}:{external}" for internal, external in ports.items()}
+        owner_name = await self.port_manager.get_saved_username(owner_id, challenge_id) or owner_id
+        team_id = labels.get("whaley.team_id") or None
+
+        instance = Instance(
+            instance_id=instance_id,
+            challenge_id=challenge_id,
+            user_id=labels.get("whaley.user_id") or owner_id,
+            username=owner_name,
+            team_id=team_id,
+            team_name=owner_name if team_id else None,
+            owner_id=owner_id,
+            status=InstanceStatus.RUNNING,
+            ports=ports,
+            created_at=services[0]["created"],
+            # Extensions are not persisted, so start a fresh lease rather than
+            # risk cutting off a player who had extended.
+            expires_at=utcnow() + timedelta(
+                seconds=challenge.timeout if challenge else settings.INSTANCE_TIMEOUT
+            ),
+            container_ids=[c["id"] for c in services],
+            public_url=next(iter(public_urls.values()), None),
+            public_urls=public_urls,
+            network_name=network_name,
+        )
+        self.port_manager.register_instance_ports(instance_id, set(published.values()))
+        self.instances[instance_id] = instance
+        return True
+
     async def cleanup_stale_instances_on_startup(self) -> Dict[str, int]:
-        """Remove Whaley compose projects left behind by a previous process."""
+        """Adopt instances that are still running and remove dead compose
+        projects left behind by a previous process."""
         summary = {
             "projects": 0,
             "containers": 0,
@@ -1530,21 +1591,25 @@ class DockerManager:
             ):
                 continue
 
-            # Safety check: self.instances is always empty on a fresh process
-            # start (it is never persisted/restored across restarts), so
-            # every currently-running instance looks "stale" by the checks
-            # above. Without this guard, every restart of the instancer
-            # would tear down every active player instance on the host.
-            # Only ever remove a project here if none of its containers are
-            # still running -- i.e. it's genuinely orphaned, not just
-            # unknown to this fresh process.
+            # self.instances is always empty on a fresh process start, so every
+            # running instance looks "stale" by the checks above. Adopt those
+            # so players keep them and their ports stay reserved; only remove a
+            # project if none of its containers are still running.
             try:
                 containers = await self.docker.list_containers_by_project(project_name)
                 if any((c.get("status") or "").lower() == "running" for c in containers):
-                    print(f"[Docker] Skipping stale-cleanup for {project_name}: still has running containers")
+                    network_name = (
+                        f"{settings.NETWORK_PREFIX}-{project_name}"
+                        if project_name in network_project_names else None
+                    )
+                    if await self._adopt_running_instance(project_name, containers, network_name):
+                        active_project_names.add(project_name)
+                        print(f"[Docker] Adopted running instance {project_name}")
+                    else:
+                        print(f"[Docker] Skipping {project_name}: running but missing Whaley owner labels")
                     continue
             except Exception as e:
-                print(f"[Docker] Failed to check container status for {project_name}, skipping cleanup to be safe: {e}")
+                print(f"[Docker] Failed to check or adopt {project_name}, leaving it running: {e}")
                 continue
 
             try:

@@ -25,6 +25,7 @@ if str(ROOT_DIR) not in sys.path:
 # CTFd, or the public-IP detection services during test collection.
 os.environ.setdefault("REDIS_URL", "")
 os.environ.setdefault("AUTH_MODE", "none")
+os.environ.setdefault("PUBLIC_HOST", "localhost")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("DATA_DIR", "/tmp/whaley-test-data")
 os.environ.setdefault("CHALLENGES_DIR", "/tmp/whaley-test-challenges")

@@ -519,7 +519,9 @@ class DockerClient:
                     "id": c.id,
                     "name": c.name,
                     "status": c.status,
-                    "labels": c.labels
+                    "labels": c.labels,
+                    "ports": c.ports,
+                    "created": c.attrs.get("Created"),
                 }
                 for c in containers
             ]

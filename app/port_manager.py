@@ -72,6 +72,18 @@ class PortManager:
             
             return {m.internal_port: m.external_port for m in mappings}
     
+    async def get_saved_username(self, user_id: str, challenge_id: str) -> Optional[str]:
+        """Get the display name last saved for a user+challenge combo."""
+        async with get_async_session() as session:
+            result = await session.execute(
+                select(UserPortMapping.username)
+                .where(
+                    UserPortMapping.user_id == user_id,
+                    UserPortMapping.challenge_id == challenge_id
+                )
+            )
+            return result.scalars().first()
+
     async def save_user_ports(
         self,
         user_id: str,
@@ -128,6 +140,11 @@ class PortManager:
             return True
         return False
     
+    def register_instance_ports(self, instance_id: str, ports: Set[int]) -> None:
+        """Mark ports already published by a running instance as allocated."""
+        self.allocated_ports.update(ports)
+        self.instance_ports[instance_id] = set(ports)
+
     def allocate_ports(self, instance_id: str, count: int) -> List[int]:
         """Allocate multiple ports for an instance."""
         ports = []

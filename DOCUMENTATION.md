@@ -911,7 +911,7 @@ Native Docker API integration using `docker-py` library.
 - ✅ Native container/network lifecycle management
 - ✅ Proper resource cleanup for containers, networks, volumes, and per-spawn images
 
-Whaley labels compose services and creates isolated networks with ownership metadata. On startup and during periodic cleanup, it removes stale Whaley compose projects, orphan networks, dangling volumes, and per-spawn build images while preserving currently tracked active projects.
+Whaley labels compose services and creates isolated networks with ownership metadata. On startup, instances that are still running are adopted again (same URL and ports, with a fresh timeout), so restarting Whaley does not orphan them. On startup and during periodic cleanup, it removes stale Whaley compose projects, orphan networks, dangling volumes, and per-spawn build images while preserving currently tracked active projects.
 
 #### 4. Network Isolation
 
